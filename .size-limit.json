@@ -12,6 +12,6 @@
       "node:util",
       "util"
     ],
-    "limit": "14 kB"
+    "limit": "15 kB"
   }
 ]

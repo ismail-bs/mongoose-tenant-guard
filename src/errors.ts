@@ -16,7 +16,7 @@
  * - `NOT_ALLOWED`: an operation or pipeline stage that cannot be limited to one tenant.
  * - `UNDECLARED_COLLECTION`: a join reads a collection that is neither protected nor shared.
  * - `INVALID_INPUT`: a filter, update or pipeline has a shape the guard cannot check.
- * - `CONFIGURATION`: something is set up wrongly; thrown at start.
+ * - `CONFIGURATION`: something is set up wrongly; thrown at start, or by the first operation.
  *
  * @since 1.0.0
  */

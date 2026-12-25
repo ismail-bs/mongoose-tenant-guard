@@ -199,6 +199,17 @@ tells most errors only when a cursor is read. Like a cursor of the driver, it is
 the error, so a loop until the end stops. A filter that is nested more deeply
 than the stack allows is a `TenantError` (`INVALID_INPUT`) too.
 
+### ADR 14: `timeoutMS` is refused, by looking at the driver
+
+With some drivers, `timeoutMS` can give an operation the answer of another one, also of another
+tenant (GHSA-77w5-j825-v4qm). A warning in the docs is not enough for a package whose purpose is
+to keep tenants apart, and a wrong answer cannot be recognised, so the option is an error. Taking it out
+silently would leave an application without the limit it asked for.
+
+The guard does not compare versions. It asks the driver for a collection object with the option,
+which needs no request: only an affected driver keeps the option. So a driver that was changed
+with `overrides` is judged by what it does.
+
 ## How it is tested
 
 - `test/attacks.spec.ts`: tenant A tries to reach the data of tenant B in every way
@@ -213,6 +224,8 @@ than the stack allows is a `TenantError` (`INVALID_INPUT`) too.
 - `test/everyday.spec.ts`: normal code goes on working, and MongoDB can use its fast plans.
 - `test/count.spec.ts`: `estimatedDocumentCount()` is a count of the tenant's own documents,
   because MongoDB can estimate only for all tenants together.
+- `test/timeout.spec.ts`: `timeoutMS` is refused with a driver that mixes up answers, and
+  only there.
 - `test/refusals.spec.ts`: a refused operation is an error for its caller, and never ends the process.
 - Tests for each topic: collations, upserts, hidden stages, cursors, work before the
   connection is open, transactions, indexes, encryption, two copies.

@@ -248,6 +248,7 @@ How this is done and tested: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Code that goes around Mongoose:** `connection.db`, `connection.getClient()`, `mongosh`, other programs, and everybody who has the password of the database.
 - **A collection that no protected model uses.** If you forget the plugin on a model, its data is not separated. `tenancy.check()` finds that, if you call it.
 - **Existing documents without a tenant.** Nobody sees them. See [existing data](docs/EXISTING-APPS.md).
+- **Bugs in the MongoDB driver.** One is known that can give one customer the answer of another, if you set `timeoutMS` with Mongoose 8.9 to 9.11. The guard refuses that option there. See [known problems of the driver](docs/SECURITY-MODEL.md#known-problems-of-the-mongodb-driver).
 
 All limits, also the small ones: [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md). If a law or a contract asks for stronger separation, one database per customer is the better choice.
 
@@ -284,15 +285,15 @@ app.get('/report', async (_req, res) => {
 });
 ```
 
-| `code`                  | Meaning                                                                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `NO_TENANT`             | No tenant is set, or a new document has none inside `runForAllTenants()`                                                   |
-| `INVALID_TENANT_ID`     | The id is empty, a list, an object such as `{ $ne: null }`, not of the `idType`, or a number that is too large to be exact |
-| `OTHER_TENANT`          | A document, update or upsert names another tenant, or a query that has run for one tenant is cloned for another            |
-| `NOT_ALLOWED`           | The operation cannot be limited to one tenant                                                                              |
-| `UNDECLARED_COLLECTION` | A join into a collection that is neither protected nor shared                                                              |
-| `INVALID_INPUT`         | A filter, update or pipeline has a form that cannot be checked, such as a `Map` as a filter                                |
-| `CONFIGURATION`         | Something is set up wrongly. Comes at start                                                                                |
+| `code`                  | Meaning                                                                                                                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NO_TENANT`             | No tenant is set, or a new document has none inside `runForAllTenants()`                                                                                                                           |
+| `INVALID_TENANT_ID`     | The id is empty, a list, an object such as `{ $ne: null }`, not of the `idType`, or a number that is too large to be exact                                                                         |
+| `OTHER_TENANT`          | A document, update or upsert names another tenant, or a query that has run for one tenant is cloned for another                                                                                    |
+| `NOT_ALLOWED`           | The operation cannot be limited to one tenant                                                                                                                                                      |
+| `UNDECLARED_COLLECTION` | A join into a collection that is neither protected nor shared                                                                                                                                      |
+| `INVALID_INPUT`         | A filter, update or pipeline has a form that cannot be checked, such as a `Map` as a filter                                                                                                        |
+| `CONFIGURATION`         | Something is set up wrongly, or `timeoutMS` is set with a [driver that mixes up answers](docs/SECURITY-MODEL.md#known-problems-of-the-mongodb-driver). Comes at start, or with the first operation |
 
 ## Supported versions
 

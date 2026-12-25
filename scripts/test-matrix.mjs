@@ -10,7 +10,7 @@
  * Needs Docker (one container per MongoDB version, data in memory, removed at
  * the end) and the Node.js versions below in nvm. The full product would be
  * mostly repetition, so: every Mongoose with every MongoDB on one Node.js, every
- * Node.js with one MongoDB, and the oldest supported version of each Mongoose major.
+ * Node.js with one MongoDB, and the oldest supported version of each Mongoose major, with 9.11.4.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -21,8 +21,8 @@ const PORTS = { 6: 27716, 7: 27717, 8: 27718, 9: 27719 };
 const IMAGES = { 6: 'mongo:6.0', 7: 'mongo:7.0', 8: 'mongo:8.0', 9: 'mongo:9.0' };
 const NODES = ['20', '22', '24', '26'];
 const MONGOOSE = ['6', '7', '8', '9'];
-/** The lowest versions of the peer range in package.json. */
-const OLDEST = ['6.6.0', '7.0.0', '8.0.0', '9.0.0'];
+/** The lowest versions of the peer range in package.json, and the last one whose driver mixes up answers (src/timeout.ts). */
+const OLDEST = ['6.6.0', '7.0.0', '8.0.0', '9.0.0', '9.11.4'];
 const PARALLEL = 2;
 // A run takes about a minute. An endless loop in the code must not block the matrix.
 const LIMIT_MS = 10 * 60_000;
