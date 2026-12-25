@@ -104,8 +104,9 @@ describe.runIf(canConnect)('for a whole connection', () => {
       const { m, tenancy, Plain } = await connected();
       const all = (work: () => unknown) => tenancy.runForAllTenants('test', work);
       const { connection } = m;
-      // Both came during Mongoose 8, and the first one needs MongoDB 8.
-      if (connection.bulkWrite) {
+      // Both came during Mongoose 8. The first one needs MongoDB 8; the guard refuses before it asks MongoDB.
+      const { version } = await lab.db.admin().serverInfo();
+      if (connection.bulkWrite && (isAffected || parseInt(version) >= 8)) {
         const operations = [{ name: 'deleteOne', model: Plain, filter: { name: 'none' } }];
         await judged(() => all(() => connection.bulkWrite(operations)));
       }
