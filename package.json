@@ -1,6 +1,6 @@
 {
   "name": "mongoose-tenant-guard",
-  "version": "0.0.0",
+  "version": "1.0.0-next.0",
   "description": "Multi-tenant Mongoose: keeps each customer's data apart in one MongoDB database. Every query, update, aggregate and $lookup sees one tenant, or stops with an error. No dependencies.",
   "keywords": [
     "mongoose",
