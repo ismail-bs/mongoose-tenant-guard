@@ -1,0 +1,17 @@
+[
+  {
+    "name": "ES module entry (minified + brotli)",
+    "path": "dist/index.mjs",
+    "ignore": [
+      "node:async_hooks",
+      "async_hooks",
+      "node:events",
+      "events",
+      "node:stream",
+      "stream",
+      "node:util",
+      "util"
+    ],
+    "limit": "14 kB"
+  }
+]

@@ -1,0 +1,119 @@
+{
+  "name": "mongoose-tenant-guard",
+  "version": "0.0.0",
+  "description": "Multi-tenant Mongoose: keeps each customer's data apart in one MongoDB database. Every query, update, aggregate and $lookup sees one tenant, or stops with an error. No dependencies.",
+  "keywords": [
+    "mongoose",
+    "mongoose-plugin",
+    "multi-tenant",
+    "multi-tenancy",
+    "multitenancy",
+    "tenant",
+    "tenant-isolation",
+    "data-isolation",
+    "row-level-security",
+    "saas",
+    "mongodb",
+    "mongo-tenant",
+    "nestjs",
+    "express",
+    "asynclocalstorage",
+    "typescript"
+  ],
+  "homepage": "https://github.com/ismail-bs/mongoose-tenant-guard#readme",
+  "bugs": {
+    "url": "https://github.com/ismail-bs/mongoose-tenant-guard/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ismail-bs/mongoose-tenant-guard.git"
+  },
+  "license": "MIT",
+  "author": "Md Ismail Hosen",
+  "type": "commonjs",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "tsup && node scripts/write-esm-entry.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:versions": "node scripts/test-matrix.mjs --versions",
+    "test:coverage": "bash scripts/coverage.sh",
+    "test:matrix": "node scripts/test-matrix.mjs",
+    "test:types": "node scripts/check-types.mjs",
+    "test:examples": "node scripts/check-examples.mjs",
+    "docs": "typedoc",
+    "docs:check": "typedoc --emit none",
+    "bench": "node bench/bench.mjs",
+    "size": "size-limit",
+    "lint:package": "publint --strict --pack npm && attw --pack . --profile node16",
+    "pack:check": "node scripts/check-pack.mjs",
+    "gates": "bash scripts/prepublish-gates.sh",
+    "changeset": "changeset",
+    "prepublishOnly": "npm run gates -- --quick"
+  },
+  "peerDependencies": {
+    "mongoose": "^6.6.0 || ^7.0.0 || ^8.0.0 || ^9.0.0"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@changesets/cli": "^2",
+    "@eslint/js": "^9",
+    "@size-limit/preset-small-lib": "^14.3.0",
+    "@types/express": "^5",
+    "@types/node": "^20.19.43",
+    "@vitest/coverage-v8": "4.1.12",
+    "eslint": "^9",
+    "eslint-plugin-tsdoc": "^0.5.4",
+    "express": "^5",
+    "mongoose": "^9.13.6",
+    "mongoose-encryption-decryption": "2.1.0",
+    "mongoose-paginate-v2": "1.9.5",
+    "mongoose-v6": "npm:mongoose@^6.13.15",
+    "mongoose-v7": "npm:mongoose@^7.8.17",
+    "mongoose-v8": "npm:mongoose@^8.24.15",
+    "prettier": "^3.10.3",
+    "publint": "^0.3.25",
+    "size-limit": "^14.3.0",
+    "tsup": "^8",
+    "typedoc": "^0.28",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "4.1.12"
+  },
+  "packageManager": "yarn@1.22.22",
+  "resolutions": {
+    "vite": "^6.3.0",
+    "typedoc/minimatch": "^11.0.8",
+    "**/@typescript-eslint/typescript-estree/minimatch": "^11.0.8"
+  }
+}
