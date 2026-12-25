@@ -1,0 +1,24 @@
+name: Start MongoDB
+description: Starts one MongoDB of docker-compose.yml as a replica set and waits until it is ready.
+inputs:
+  profile:
+    description: Profile of docker-compose.yml, for example mongo8
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PROFILE: ${{ inputs.profile }}
+      run: |
+        # Docker Hub sometimes answers 5xx for a moment: pull first, with up to
+        # 5 tries and a growing wait, so one hiccup does not fail the job before
+        # any test runs.
+        for attempt in 1 2 3 4 5; do
+          if docker compose --profile "$PROFILE" pull --quiet; then break; fi
+          if [ "$attempt" = 5 ]; then echo "Could not pull the image of $PROFILE"; exit 1; fi
+          wait=$((5 * 2 ** (attempt - 1)))
+          echo "Pull failed (attempt $attempt); trying again in ${wait}s"
+          sleep "$wait"
+        done
+        docker compose --profile "$PROFILE" up -d --wait

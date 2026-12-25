@@ -1,0 +1,6 @@
+# Every change needs the maintainer's review; the guard and release files most of all.
+*                     @ismail-bs
+/src/collection.ts    @ismail-bs
+/src/rewrite.ts       @ismail-bs
+/src/mongoose.ts      @ismail-bs
+/.github/workflows/   @ismail-bs

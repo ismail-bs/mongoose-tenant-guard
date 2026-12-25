@@ -1,0 +1,177 @@
+# Lint, types, docs, package checks, and the test matrix.
+# Every action is pinned to a full commit SHA (tag in the comment); Dependabot
+# keeps them current. No secrets are used.
+name: ci
+
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+  # The full matrix weekly, so a new Node.js or MongoDB release that breaks
+  # something is caught even without changes here.
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, types, docs, package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - run: bash scripts/prepublish-gates.sh --quick
+
+  # Pull requests run the edges of the support range (oldest and newest); pushes
+  # to main and release branches, the weekly run and a manual run test more, so
+  # nothing is released without the full matrix.
+  plan:
+    name: Plan the test matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          FULL: ${{ github.event_name != 'pull_request' }}
+        shell: python
+        run: |
+          import json, os
+          full = os.environ['FULL'] == 'true'
+          mongoose = [6, 7, 8, 9]
+          if full:
+              # Every Mongoose with every MongoDB, and with every Node.js.
+              runs = [(24, m, db) for m in mongoose for db in (6, 7, 8, 9)]
+              runs += [(node, m, 8) for m in mongoose for node in (20, 22, 26)]
+          else:
+              runs = [(20, 6, 6), (26, 6, 9), (24, 7, 8), (24, 8, 8), (20, 9, 6), (26, 9, 9)]
+          include = [{'node': n, 'mongoose': m, 'mongo': db} for n, m, db in runs]
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write('matrix=' + json.dumps({'include': include}) + '\n')
+          print(f'{len(include)} jobs')
+
+  test:
+    name: Node ${{ matrix.node }} · Mongoose ${{ matrix.mongoose }} · MongoDB ${{ matrix.mongo }}
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: yarn
+      # --ignore-engines: some dev tools require a newer Node.js than the
+      # runtime we test; they are not used by the test step.
+      - run: yarn install --frozen-lockfile --ignore-scripts --ignore-engines
+      - uses: ./.github/actions/mongodb
+        with:
+          profile: mongo${{ matrix.mongo }}
+      - run: npx vitest run
+        env:
+          MTG_MONGOOSE: ${{ matrix.mongoose }}
+          MTG_MONGODB_URI: mongodb://127.0.0.1:2760${{ matrix.mongo }}/?directConnection=true
+
+  # The lowest versions that package.json allows.
+  oldest:
+    name: Mongoose ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [6.6.0, 7.0.0, 8.0.0, 9.0.0]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/mongodb
+        with:
+          profile: mongo8
+      - run: |
+          mkdir "$RUNNER_TEMP/old" && cd "$RUNNER_TEMP/old" && npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund "mongoose@$VERSION"
+        env:
+          VERSION: ${{ matrix.version }}
+      - run: MTG_MONGOOSE="$RUNNER_TEMP/old/node_modules/mongoose" npx vitest run
+
+  coverage:
+    name: Coverage, examples, docs samples
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - uses: ./.github/actions/mongodb
+        with:
+          profile: mongo8
+      - run: npm run test:coverage
+      - run: npm run build
+      - run: node scripts/check-examples.mjs
+
+  runtimes:
+    name: NestJS, Next.js, Bun, Deno, bundlers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - run: npm run build
+      - uses: ./.github/actions/mongodb
+        with:
+          profile: mongo8
+      - run: node scripts/runtimes.mjs
+
+  # The package has no native code and no paths of its own; this shows it. No
+  # MongoDB there: the package is built, loaded and type-checked.
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      # Not with npx: the .cmd files Yarn 1 writes look for the tool relative to
+      # the current folder when npx starts them, and do not find it.
+      - run: node node_modules/tsup/dist/cli-default.js && node scripts/write-esm-entry.mjs
+      - run: node scripts/check-types.mjs
+      - run: node scripts/runtimes.mjs --only node,webpack,rollup,vite-ssr,next16

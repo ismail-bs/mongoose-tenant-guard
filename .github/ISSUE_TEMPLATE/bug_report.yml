@@ -1,0 +1,28 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problems: do not open an issue.** Use Security → Report a vulnerability. Anything that reads or changes the data of another tenant is a security problem.
+        Never paste real personal data; use fake data.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: package, mongoose, MongoDB, Node.js
+      placeholder: 1.0.0, mongoose 9.13.6, MongoDB 8.0, Node.js 24
+    validations: { required: true }
+  - type: textarea
+    id: schema
+    attributes:
+      label: Schema, and how the tenancy is created
+      render: ts
+    validations: { required: true }
+  - type: textarea
+    id: repro
+    attributes:
+      label: The operation, expected and actual result
+      description: For an operation that is refused but should work, add the message and the code of the error.
+    validations: { required: true }

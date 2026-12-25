@@ -1,0 +1,66 @@
+# Early warning: the tests against what is not released yet. The guard wraps
+# functions inside Mongoose, so a new Mongoose version is the most likely thing
+# to need work here. A red run blocks nothing.
+name: canary
+
+on:
+  schedule:
+    - cron: '47 5 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Next Node.js, node: 27-nightly, mongoose: '' }
+          - { name: Newest Mongoose, node: 24, mongoose: latest }
+          - { name: Newest Mongoose 8, node: 24, mongoose: '8' }
+          - { name: Newest Mongoose 7, node: 24, mongoose: '7' }
+          - { name: Newest Mongoose 6, node: 24, mongoose: '6' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      # node:27 may not bring yarn; use the version package.json names.
+      - run: command -v yarn >/dev/null || npm install -g yarn@1.22.22
+      - run: yarn install --frozen-lockfile --ignore-scripts --ignore-engines
+      - uses: ./.github/actions/mongodb
+        with:
+          profile: mongo9
+      - if: matrix.mongoose != ''
+        run: |
+          mkdir "$RUNNER_TEMP/new" && cd "$RUNNER_TEMP/new" && npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund "mongoose@$MONGOOSE"
+          echo "MTG_MONGOOSE=$RUNNER_TEMP/new/node_modules/mongoose" >> "$GITHUB_ENV"
+        env:
+          MONGOOSE: ${{ matrix.mongoose }}
+      - run: npx vitest run
+        env:
+          MTG_MONGODB_URI: mongodb://127.0.0.1:27609/?directConnection=true
+
+  runtimes:
+    name: Newest runtimes and bundlers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - run: npm run build
+      - uses: ./.github/actions/mongodb
+        with:
+          profile: mongo8
+      - run: node scripts/runtimes.mjs --all
