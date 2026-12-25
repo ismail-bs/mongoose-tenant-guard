@@ -2,7 +2,7 @@
  * Connects a tenancy with Mongoose: it sees every collection and model that is
  * created, and guards the functions of a connection.
  *
- * Depends on collection.ts, models.ts and state.ts. Used by tenancy.ts.
+ * Depends on collection.ts, models.ts, state.ts and timeout.ts. Used by tenancy.ts.
  *
  * Mongoose has no public way to see new collections, so some of its functions are
  * wrapped, once per copy of Mongoose:
@@ -13,7 +13,8 @@
  * - Query#cursor() and Aggregate#cursor() start work that goes on later;
  * - Query#clone() copies the filter, in which the plugin has shown the tenant;
  * - Aggregate#exec() and #cursor() of a connection do not go through a collection object;
- * - Connection#startSession() gives sessions whose callbacks lose the tenant in Mongoose 6;
+ * - Connection#startSession() gives sessions whose callbacks lose the tenant in Mongoose 6, and that can have
+ *   the option timeoutMS, see timeout.ts;
  * - Connection#openUri() can move a connection to another database.
  * If a future version has them no more, attach() fails at start instead of guarding nothing.
  */
@@ -25,6 +26,7 @@ import { TenantError, fail } from './errors';
 import { guardModel, pluginOf } from './models';
 import type { PipelineScope } from './rewrite';
 import { MARK, SHOWN, State, markMoving } from './state';
+import { isAffected, refuseTimeoutIn, refuseTimeoutOf } from './timeout';
 import { list, ownCopy } from './values';
 
 /** Where a Mongoose instance keeps its tenancy, shared by all copies of this package. */
@@ -82,6 +84,10 @@ function checkedAggregate(
 ): { aggregate: any; guard: (cursor: any) => void } | undefined {
   const own = aggregate._connection;
   const state = own && entryOf(own.base)?.state;
+  if (state?.protected.sharesClient(own)) {
+    refuseTimeoutOf(own);
+    refuseTimeoutIn(own, 'connection.aggregate()', [aggregate.options]);
+  }
   if (!state || state.context?.all || state.protected.size === 0) return undefined;
   if (state.protected.inAggregation(own)) state.requireAll('connection.aggregate()');
   // From here it reads nothing protected, but $out and $merge can write into another database.
@@ -179,6 +185,21 @@ function guardSession(session: any): any {
   return session;
 }
 
+/** The functions of a session take the option timeoutMS too, also at its end. Only for an affected driver. */
+function guardTimeout(connection: any, session: any): any {
+  for (const name of [
+    ...['withTransaction', 'commitTransaction', 'abortTransaction', 'endSession'],
+  ]) {
+    const original = session?.[name];
+    if (typeof original !== 'function') continue;
+    replace(session, name, async (...args: any[]) => {
+      refuseTimeoutIn(connection, `${name}() of a session`, args);
+      return original.apply(session, args);
+    });
+  }
+  return session;
+}
+
 /** Functions of a connection do not go through a collection object. */
 function patchConnection(connection: any): void {
   /** An error unless inside runForAllTenants(), if a database has protected collections. */
@@ -195,6 +216,10 @@ function patchConnection(connection: any): void {
           const applies = ({ protected: own }: State) =>
             name === 'aggregate' ? own.inAggregation(this) : own.inDatabase(this);
           refuse(state, applies, `connection.${name}()`);
+          if (state?.protected.sharesClient(this)) {
+            refuseTimeoutOf(this);
+            refuseTimeoutIn(this, `connection.${name}()`, args.slice(1));
+          }
           return original.apply(this, args);
         },
       true, // Connection#aggregate() is new in Mongoose 8
@@ -213,6 +238,14 @@ function patchConnection(connection: any): void {
             const state = entryOf(this.base)?.state;
             if (name !== 'bulkWrite') state?.collations.forget();
             refuse(state, (own) => applies(this, own, args), `connection.${name}()`);
+            if (state?.protected.sharesClient(this)) {
+              if (name === 'bulkWrite') refuseTimeoutOf(this);
+              refuseTimeoutIn(
+                this,
+                `connection.${name}()`,
+                name === 'dropDatabase' ? args : args.slice(1),
+              );
+            }
           } catch (error) {
             if (!(error instanceof TenantError)) throw error;
             const callback = args[args.length - 1]; // Mongoose 6
@@ -239,7 +272,22 @@ function patchConnection(connection: any): void {
     (original) =>
       function (...args) {
         // Later versions have no callbacks.
-        if (!/^6\./.test(this.base?.version)) return original.apply(this, args);
+        if (!/^6\./.test(this.base?.version)) {
+          const start = async () => {
+            const session = await original.apply(this, args);
+            // Now it is connected. Nothing was sent for the session yet.
+            const isShared = entryOf(this.base)?.state.protected.sharesClient(this);
+            if (!isShared || !isAffected(this.client)) return session;
+            try {
+              refuseTimeoutIn(this, 'startSession()', args);
+            } catch (error) {
+              await session.endSession();
+              throw error;
+            }
+            return guardTimeout(this, session);
+          };
+          return start();
+        }
         const callback = args[args.length - 1];
         if (typeof callback === 'function') {
           const done = (error: unknown, session: any) => callback(error, guardSession(session));
@@ -304,6 +352,9 @@ function patchCreateCollection(connection: any): void {
         const last = args[args.length - 1]; // Mongoose 6
         const callback = typeof last === 'function' ? last : undefined;
         try {
+          if (state.protected.sharesClient(this)) {
+            refuseTimeoutIn(this, 'connection.createCollection()', [options]);
+          }
           if (!state.context?.all && isOpenView(this, state, name, options)) {
             state.requireAll('A view on a protected collection');
           }

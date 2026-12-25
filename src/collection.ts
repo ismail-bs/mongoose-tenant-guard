@@ -7,7 +7,7 @@
  * decides anew whether the collection is protected, so a model without the
  * plugin, a second connection or useDb() cannot go around the guard.
  *
- * Depends on cursor.ts, rewrite.ts and state.ts. Used by mongoose.ts.
+ * Depends on cursor.ts, rewrite.ts, state.ts and timeout.ts. Used by mongoose.ts.
  *
  * Why not hooks: a hook is written for one operation, and one that is forgotten is
  * a silent hole. Hooks also do not see Model.collection.
@@ -25,6 +25,7 @@ import {
 import { TenantError, fail } from './errors';
 import type { PipelineScope, Rewriter } from './rewrite';
 import type { State } from './state';
+import { refuseTimeoutIn, refuseTimeoutOf } from './timeout';
 import { flat, isStoredId, ownCopy } from './values';
 
 /** Mongoose's own functions. */
@@ -44,6 +45,9 @@ const HOUSEKEEPING = new Set([
   ...['listSearchIndexes', 'isCapped', 'options'],
 ]);
 
+/** Housekeeping with something else than options as the first argument: data, or a name. */
+const NAMED = /^(create|ensure|update|drop(Search)?Index$)/;
+
 const BUILDERS = new Set(['initializeOrderedBulkOp', 'initializeUnorderedBulkOp']);
 
 /** These return a cursor or a builder, so an error is thrown, not a rejected promise. For aggregate() see failedCursor(). */
@@ -52,6 +56,7 @@ const DIRECT = new Set(['find', 'watch', ...BUILDERS]);
 /** Where the options of a method are, if not second. */
 const OPTIONS_AT: Record<string, number> = {
   ...{ drop: 0, estimatedDocumentCount: 0, stats: 0 },
+  ...{ initializeOrderedBulkOp: 0, initializeUnorderedBulkOp: 0 },
   ...{ updateOne: 2, updateMany: 2, update: 2, replaceOne: 2, distinct: 2, mapReduce: 2 },
   ...{ findOneAndUpdate: 2, findOneAndReplace: 2 },
 };
@@ -213,11 +218,27 @@ export function guardCollection(state: State, collection: any): any {
   const define = (name: string, value: unknown) => replace(collection, name, value);
   const unchanged = (result: any) => result;
 
+  /**
+   * Refuses the option timeoutMS where it is dangerous. An ordinary collection matters too, if it shares the
+   * connections of the driver with a protected one: it can leave an answer for it, or get one.
+   */
+  const refuseTimeout = (
+    method: string,
+    args: any[],
+    isProtected = state.protected.has(collection.name, collection.conn),
+  ) => {
+    const { name, conn } = collection;
+    if (!isProtected && !state.protected.sharesClient(conn)) return;
+    refuseTimeoutOf(conn);
+    refuseTimeoutIn(conn, `${method}() on "${name}"`, args.slice(OPTIONS_AT[method] ?? 1));
+  };
+
   /** The arguments to send, and what to do with the result; or an error. */
   const prepare = (method: string, args: any[]): Ready => {
     const { context } = state;
     const { name, conn } = collection;
     const isProtected = state.protected.has(name, conn);
+    refuseTimeout(method, args, isProtected);
     if (context?.all) {
       const own = isProtected ? requireTenantOfNewDocuments(state, method, args) : args;
       return { args: own, guard: unchanged };
@@ -313,7 +334,20 @@ export function guardCollection(state: State, collection: any): any {
     const original = (originals[method] = collection[method]);
     if (HOUSEKEEPING.has(method)) {
       // Only for the callbacks of Mongoose 6, see bindCallbacks().
-      define(method, (...args: any[]) => bindCallbacks(original.apply(collection, bindLast(args))));
+      define(method, (...args: any[]) => {
+        try {
+          // Not refuseTimeoutOf(): Mongoose makes indexes in the background, where nobody gets the error.
+          const { conn, name } = collection;
+          const options = NAMED.test(method) ? args.slice(1) : args;
+          if (state.protected.sharesClient(conn)) {
+            refuseTimeoutIn(conn, `${method}() on "${name}"`, options);
+          }
+        } catch (error) {
+          if (method.startsWith('list')) throw error; // These give a cursor.
+          return Promise.reject(error);
+        }
+        return bindCallbacks(original.apply(collection, bindLast(args)));
+      });
       continue;
     }
     define(method, function (...args: any[]) {
@@ -337,7 +371,14 @@ export function guardCollection(state: State, collection: any): any {
             // The builder of initializeOrderedBulkOp(). Later versions give a promise.
             const execute = BUILDERS.has(method) ? result?.execute : undefined;
             if (typeof execute === 'function') {
-              const run = (...own: any[]) => execute.apply(result, bindLast(own));
+              const run = (...own: any[]) => {
+                try {
+                  refuseTimeout('execute', [undefined, ...own]);
+                } catch (error) {
+                  return Promise.reject(error);
+                }
+                return execute.apply(result, bindLast(own));
+              };
               replace(result, 'execute', run);
             }
             return result;
@@ -400,8 +441,21 @@ export function guardCollection(state: State, collection: any): any {
   const given = new WeakMap<object, unknown>();
   const bind = ([call, args]: [any, any]): [any, any] => {
     const isChecked = typeof call === 'string' && args && checked.has(args) && originals[call];
-    const target = isChecked ? originals[call] : call;
+    let target = isChecked ? originals[call] : call;
     if (typeof target !== 'function') return [call, args];
+    if (isChecked) {
+      // Now there is a client, and it can have timeoutMS. Mongoose 9.11 comes through the guard again instead.
+      target = function (this: any, ...own: any[]) {
+        const done = own[own.length - 1];
+        try {
+          refuseTimeout(call, typeof done === 'function' ? own.slice(0, -1) : own);
+        } catch (error) {
+          if (typeof done !== 'function') throw error;
+          return done(error);
+        }
+        return originals[call]!.apply(this, own);
+      };
+    }
     const bound = AsyncResource.bind(target as (...args: any[]) => any);
     given.set(bound, call);
     return [bound, args];

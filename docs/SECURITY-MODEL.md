@@ -86,6 +86,35 @@ It does not protect against code that wants to go around it.
 13. **Load.** One customer can still make the database slow for all.
 14. **Backups** hold the data of all customers.
 
+## Known problems of the MongoDB driver
+
+Mongoose brings the MongoDB driver with it. This package cannot see a bug below it. As of
+2026-12-25, two published problems matter for data that has to stay
+apart:
+
+| Problem                                                                                                                                                                                                     | Mongoose versions              | What to do                                                                               |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------------------------- |
+| With the option `timeoutMS`, a later operation can get the answer of an earlier one, so one customer can see the data of another ([GHSA-77w5-j825-v4qm](https://github.com/advisories/GHSA-77w5-j825-v4qm)) | 8.9 and later 8.x, 9.0 to 9.11 | Do not set `timeoutMS`. The guard refuses it, see below. Without it you are not affected |
+| Somebody who controls your DNS can redirect a `mongodb+srv://` connection to another server ([GHSA-qmhq-mh7j-xr7c](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c))                                      | 6, 7, 8, 9.0 to 9.11           | Use Mongoose 9.12 or later, or a `mongodb://` address with a list of hosts               |
+
+With an affected driver, `timeoutMS` gives the error `CONFIGURATION`: in the address or the
+options of a connection (by the first operation, and by `tenancy.check()` after connecting),
+in the options of an operation, and for a session or transaction. That is also so for
+ordinary models on the same connection, because they share it with the protected ones. A
+driver without the bug ignores the option, and nothing is refused. The guard does not see
+the option where you use the driver directly, in `close()` of a cursor, and in a function of
+a connection, such as `connection.bulkWrite()`, that you call before `connect()`.
+
+Mongoose 9.12 and later have a driver without both problems. On Mongoose 8 you can
+also solve the first one with a newer driver, in the `package.json` of your
+application (npm; the tests of this package pass with it):
+
+```json
+{ "overrides": { "mongodb": "6.22.0" } }
+```
+
+`npm audit` in your application shows problems that became known later.
+
 ## Errors
 
 A `TenantError` names models, collections, fields and operations. It never contains

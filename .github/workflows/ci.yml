@@ -89,14 +89,14 @@ jobs:
           MTG_MONGOOSE: ${{ matrix.mongoose }}
           MTG_MONGODB_URI: mongodb://127.0.0.1:2760${{ matrix.mongo }}/?directConnection=true
 
-  # The lowest versions that package.json allows.
+  # The lowest versions that package.json allows, and the last one whose driver mixes up answers (src/timeout.ts).
   oldest:
     name: Mongoose ${{ matrix.version }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        version: [6.6.0, 7.0.0, 8.0.0, 9.0.0]
+        version: [6.6.0, 7.0.0, 8.0.0, 9.0.0, 9.11.4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -9,6 +9,7 @@ import { compareIndexes, type IndexProblem } from './indexes';
 import { createView, fillTenant, guardModel, isGuarded, pluginOf } from './models';
 import { attach, connectionsOf } from './mongoose';
 import { type Context, MARK, SHOWN, State } from './state';
+import { refuseTimeoutOf } from './timeout';
 import { type TenantId, type TenantIdType, isSameId, toTenantId } from './values';
 
 /**
@@ -127,10 +128,11 @@ export interface Tenancy {
   shared(...models: (ModelLike | string)[]): void;
   /**
    * Checks that every model is either protected or declared with `shared()`. Call it once at start, after all
-   * models are loaded: a forgotten plugin is then an error, not a leak.
+   * models are loaded: a forgotten plugin is then an error, not a leak. After connecting, it also finds the
+   * option `timeoutMS` on a MongoDB driver where it can mix up answers.
    *
    * @returns Nothing
-   * @throws TenantError with the code `CONFIGURATION` that names the models
+   * @throws TenantError with the code `CONFIGURATION` that names the models, or `timeoutMS`
    * @example
    * ```ts
    * await mongoose.connect(uri);
@@ -340,6 +342,7 @@ export function createTenancy(options: TenancyOptions = {}): Tenancy {
       if (!models().some(isGuarded)) {
         fail('CONFIGURATION', 'No model has tenancy.plugin. Load your models before check()');
       }
+      for (const model of models().filter(isGuarded)) refuseTimeoutOf(model.db);
       const forgotten = models()
         .filter((model) => state.kindOf(model.collection.name, model.db) === 'unknown')
         .map((model) => `"${model.modelName}"`);

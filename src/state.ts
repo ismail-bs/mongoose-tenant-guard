@@ -164,6 +164,15 @@ export class CollectionSet {
     return unknown || places.databases.has(wanted!);
   }
 
+  /** Whether a connection uses the same client of the driver as one of these collections. */
+  sharesClient(connection: any): boolean {
+    const { client } = connection;
+    if (!client) return false;
+    return [...this.places.values()].some(({ connections }) =>
+      [...connections].some((reference) => reference.deref()?.client === client),
+    );
+  }
+
   /** Whether a database has any of these collections: the one of the connection, or the one that is named. */
   inDatabase(connection: any, database?: string): boolean {
     return [...this.places.keys()].some((name) => this.has(name, connection, database));
