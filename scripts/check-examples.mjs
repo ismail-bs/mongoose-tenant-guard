@@ -83,9 +83,17 @@ writeFileSync(
   }
 }
 declare module 'rxjs' {
-  export interface Observable<T> { subscribe(next: (value: T) => void): void; }
-  export function from<T>(promise: Promise<T>): Observable<T>;
-  export function lastValueFrom<T>(value: Observable<T>, options: { defaultValue: undefined }): Promise<T>;
+  export interface Subscription { unsubscribe(): void; }
+  export interface Subscriber<T> {
+    next(value: T): void;
+    error(error: unknown): void;
+    complete(): void;
+    add(teardown: Subscription): void;
+  }
+  export class Observable<T> {
+    constructor(subscribe: (subscriber: Subscriber<T>) => void);
+    subscribe(observer: Subscriber<T>): Subscription;
+  }
 }
 `,
 );

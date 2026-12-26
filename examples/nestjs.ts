@@ -14,6 +14,7 @@ import {
   Module,
   type NestInterceptor,
   Post,
+  Sse,
 } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from '@nestjs/core';
 import {
@@ -26,7 +27,7 @@ import {
 } from '@nestjs/mongoose';
 import type { Connection, Model } from 'mongoose';
 import { createTenancy } from 'mongoose-tenant-guard';
-import { from, lastValueFrom, type Observable } from 'rxjs';
+import { concatMap, interval, map, Observable, take } from 'rxjs';
 
 // tenancy.ts
 export const tenancy = createTenancy({ field: 'schoolId' });
@@ -51,13 +52,15 @@ export class AuthGuard implements CanActivate {
   }
 }
 
-// tenant.interceptor.ts
+// tenant.interceptor.ts: passes on every value, because a stream has more than one.
 @Injectable()
 export class TenantInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const { school } = context.switchToHttp().getRequest();
-    const handle = () => lastValueFrom(next.handle(), { defaultValue: undefined });
-    return from(tenancy.runAsTenant(school, handle));
+    return new Observable((subscriber) => {
+      const handle = () => subscriber.add(next.handle().subscribe(subscriber));
+      tenancy.runAsTenant(school, handle).catch((error) => subscriber.error(error));
+    });
   }
 }
 
@@ -74,6 +77,16 @@ export class StudentsController {
   @Post()
   create(@Body() body: { name: string }): Promise<Student> {
     return this.students.create({ name: String(body.name) });
+  }
+
+  // Sends the names three times, as a stream.
+  @Sse('live')
+  live(): Observable<{ data: string }> {
+    return interval(50).pipe(
+      take(3),
+      concatMap(() => this.list()),
+      map((students) => ({ data: students.map(({ name }) => name).join() })),
+    );
   }
 }
 
@@ -112,11 +125,14 @@ async function main(): Promise<void> {
     return body.length === 1 && body[0].name === (i % 2 ? 'Rahim' : 'Karim');
   });
   const unknown = await call('token-x');
+  const live = await fetch(`${url}/live`, { headers: { authorization: 'token-a' } });
+  const names = [...(await live.text()).matchAll(/data: (.*)/g)].map(([, name]) => name);
 
   const connection = app.get<Connection>(getConnectionToken());
   await tenancy.runForAllTenants('end of the example', () => connection.dropDatabase());
   await app.close();
-  if (!isRight || unknown.status !== 403) throw new Error('wrong result');
+  if (!isRight || unknown.status !== 403 || names.join() !== 'Rahim,Rahim,Rahim')
+    throw new Error('wrong result');
   console.log('nestjs example ok');
 }
 main().catch((error) => {
