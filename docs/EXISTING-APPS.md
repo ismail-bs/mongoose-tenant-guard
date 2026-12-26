@@ -21,17 +21,23 @@ gives the error `NO_TENANT`.
 ```ts
 await tenancy.runForAllTenants('add the school to old students', async () => {
   const missing = { schoolId: null }; // finds documents without the field, and with null in it
-  await Student.updateMany(missing, { $set: { schoolId: 'school-a' } });
-  console.log(await Student.countDocuments(missing)); // must be 0
+  await Student.collection.updateMany(missing, { $set: { schoolId: 'school-a' } });
+  console.log(await Student.collection.countDocuments(missing)); // must be 0
 });
 ```
 
-An empty text is no tenant either: if your old data can have one, do the same with
-`{ schoolId: '' }`. With TypeScript and Mongoose 9, also write the field in your schema,
-`schoolId: { type: String, index: true }`, or the filter does not compile.
+Use `Student.collection`, as here, not `Student.updateMany()`. The model runs your hooks and add-ons. One
+for soft delete skips the deleted documents, and `Student.countDocuments()` then says 0 all the same. A field that
+is `immutable` in your schema is left out without a word, too.
 
-If the field is `immutable` in your schema, Mongoose silently leaves it out of the update, and the
-second number stays as it was. Then use `Student.collection.updateMany(…)` with the same filter and update.
+The collection does not convert values. With `idType: 'objectId'`, write
+`new mongoose.Types.ObjectId('…')`, not the text.
+
+An empty text is no tenant either: if your old data can have one, do the same with
+`{ schoolId: '' }`.
+
+If you want a key per tenant from `mongoose-encryption-decryption` (`tenantKeys`), turn it on after
+this step: it refuses to change the field that chooses the keys.
 
 Run it before the new version of your application starts, and once more after the old
 version has stopped: the old version creates documents without a tenant.
@@ -44,7 +50,8 @@ console.log(await tenancy.checkIndexes());
 
 `global` is an old index that still covers all customers. `missing` is a new one that
 does not exist yet. `sparse` has the right fields but must be
-created again. Then create the new indexes and drop the old ones:
+created again. Then create the new indexes and drop the old ones,
+for every model, also for discriminators:
 
 ```ts
 await Student.createIndexes();

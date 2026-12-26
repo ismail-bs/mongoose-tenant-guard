@@ -245,7 +245,8 @@ How this is done and tested: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## What is not protected
 
 - **The wrong tenant.** The package believes the id that you give it. See [Express](#express).
-- **Code that goes around Mongoose:** `connection.db`, `connection.getClient()`, `mongosh`, other programs, and everybody who has the password of the database.
+- **Code that goes around Mongoose:** `connection.db`, `connection.getClient()`, files in GridFS (`GridFSBucket`), `mongosh`, other programs, and everybody who has the password of the database.
+- **Your own caches.** If you keep results in memory or in Redis, put the tenant into the key.
 - **A collection that no protected model uses.** If you forget the plugin on a model, its data is not separated. `tenancy.check()` finds that, if you call it.
 - **Existing documents without a tenant.** Nobody sees them. See [existing data](docs/EXISTING-APPS.md).
 - **Bugs in the MongoDB driver.** One is known that can give one customer the answer of another, if you set `timeoutMS` with Mongoose 8.9 to 9.11. The guard refuses that option there. See [known problems of the driver](docs/SECURITY-MODEL.md#known-problems-of-the-mongodb-driver).
