@@ -37,7 +37,8 @@ It does not protect against code that wants to go around it.
    visitor choose a customer.
 2. **Around Mongoose:** `connection.db`, `connection.getClient()`,
    `Model.collection.collection` and what you get from them, `new mongoose.Collection()`, changing internal
-   properties of the driver (such as `cursor.namespace`), `mongosh`, and other programs.
+   properties of the driver (such as `cursor.namespace`), files in GridFS (`GridFSBucket`), `mongosh`, and other programs.
+   For a file, keep its id in a protected document, and look that up first.
    Also a second installed copy of Mongoose, if its schemas do not have the plugin, or are the schemas of
    protected models or copies of them (`new Schema(protectedSchema)`): most operations of such a
    copy are an error, but not `bulkWrite()`, `estimatedDocumentCount()` and `Model.collection`.
@@ -85,6 +86,7 @@ It does not protect against code that wants to go around it.
     not take `$expr` from a visitor, with or without this package.
 13. **Load.** One customer can still make the database slow for all.
 14. **Backups** hold the data of all customers.
+15. **Your own caches**, in memory or in Redis: the package does not see them. Put the tenant into the key.
 
 ## Known problems of the MongoDB driver
 

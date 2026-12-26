@@ -18,10 +18,12 @@ async function main(): Promise<void> {
 
   // 1. Documents without a tenant: nobody would see them any more.
   await tenancy.runForAllTenants('add the school to old students', async () => {
+    // The collection, not the model: hooks and add-ons, such as soft delete, cannot hide a document there.
+    const old = Student.collection;
     const missing = { schoolId: null }; // no such field, or null in it
-    console.log(await Student.countDocuments(missing)); // 2
-    await Student.updateMany(missing, { $set: { schoolId: 'school-a' } });
-    console.log(await Student.countDocuments(missing)); // 0
+    console.log(await old.countDocuments(missing)); // 2
+    await old.updateMany(missing, { $set: { schoolId: 'school-a' } });
+    console.log(await old.countDocuments(missing)); // 0
   });
 
   // 2. The old index says "one email in the whole database".
