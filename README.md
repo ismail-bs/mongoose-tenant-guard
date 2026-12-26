@@ -119,16 +119,22 @@ Use an interceptor. It runs after the guards, which log the user in:
 
 ```ts
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
-import { from, lastValueFrom, type Observable } from 'rxjs';
+import { Observable } from 'rxjs';
 
 export class TenantInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const { user } = context.switchToHttp().getRequest();
-    const handle = () => lastValueFrom(next.handle(), { defaultValue: undefined });
-    return from(tenancy.runAsTenant(user.schoolId, handle));
+    return new Observable((subscriber) => {
+      const handle = () => subscriber.add(next.handle().subscribe(subscriber));
+      tenancy.runAsTenant(user.schoolId, handle).catch((error) => subscriber.error(error));
+    });
   }
 }
 ```
+
+It passes on every value, so streams with `@Sse()` work too.
+
+**WebSocket gateways:** NestJS 10 and 11 do not run global interceptors for them, NestJS 12 does. So put `@UseInterceptors(TenantInterceptor)` on the gateway class, which is right in all versions, and take the customer from the socket there: `context.getType() === 'ws'`, then `context.switchToWs().getClient()`. No interceptor runs for `handleConnection()` and `handleDisconnect()`, so call `runAsTenant()` in them yourself.
 
 Schemas from `SchemaFactory` take the plugin in the same way: `StudentSchema.plugin(tenancy.plugin)`. The complete application is in [examples/nestjs.ts](examples/nestjs.ts). A guard that uses a protected model itself runs before the interceptor, so it needs [`byTenant()`](#bytenant) or `runForAllTenants()`.
 
